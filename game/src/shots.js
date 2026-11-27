@@ -93,7 +93,7 @@ export function exposeDebug(game) {
       return { x: game.turkey.x, y: game.turkey.y, hidden: game.turkey.hidden };
     },
     get farmer() {
-      return { x: game.farmer.x, y: game.farmer.y, state: game.farmer.state, alert: game.farmer.alert };
+      return { x: game.farmer.x, y: game.farmer.y, state: game.farmer.state, alert: game.farmer.alert, angle: game.farmer.angle };
     },
     get exit() {
       return { x: game.level.exit.x, y: game.level.exit.y };
