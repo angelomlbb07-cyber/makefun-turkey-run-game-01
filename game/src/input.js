@@ -1,9 +1,15 @@
 // Keyboard and mouse input: one object, read by the player and the menus.
 // Keys are tracked by e.code so WASD and arrows both work; Shift sprints.
+//
+// Presses are snapshotted once per frame (beginFrame) and read from the
+// snapshot: a key pressed while a frame is rendering is never lost to the
+// frame's own cleanup, whatever the frame rate.
 export function createInput() {
   const keys = new Set();
-  const pressed = new Set(); // keys pressed since the last poll, for menus
+  let pressed = new Set(); // keys pressed since the last snapshot
+  let current = new Set(); // snapshot this frame's update reads
   let mouse = { x: 0, y: 0, clicked: false };
+  let currentClick = false;
 
   function onKeyDown(e) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
@@ -33,6 +39,13 @@ export function createInput() {
       canvas.addEventListener('mousemove', onMouseMove);
       canvas.addEventListener('mousedown', onMouseDown);
     },
+    // Snapshot this frame's presses. Call once per frame, before the update.
+    beginFrame() {
+      current = pressed;
+      pressed = new Set();
+      currentClick = mouse.clicked;
+      mouse.clicked = false;
+    },
     // Held-down movement vector, normalised.
     moveVector() {
       let x = 0;
@@ -53,23 +66,23 @@ export function createInput() {
     },
     // True once per physical press, then cleared by the caller polling it.
     wasPressed(code) {
-      if (pressed.has(code)) {
-        pressed.delete(code);
+      if (current.has(code)) {
+        current.delete(code);
         return true;
       }
       return false;
     },
     consumeClick() {
-      const c = mouse.clicked;
-      mouse.clicked = false;
+      const c = currentClick;
+      currentClick = false;
       return c;
     },
     mousePos(scale) {
       return { x: mouse.x / scale, y: mouse.y / scale };
     },
     endFrame() {
-      pressed.clear();
-      mouse.clicked = false;
+      // Kept for the frame loop's shape; presses are snapshotted by
+      // beginFrame, so there is nothing to clear here.
     },
   };
 }

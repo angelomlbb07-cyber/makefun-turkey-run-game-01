@@ -116,6 +116,62 @@ export function loadLevel(def) {
     return null;
   }
 
+  // BFS path over open tiles: tile-center waypoints from (fromX, fromY) to
+  // (toX, toY). The oven counts as blocked for pathing. If the destination
+  // tile itself is solid, the nearest open tile to it is used instead, so a
+  // target next to a wall never yields an empty path.
+  function findPath(fromX, fromY, toX, toY) {
+    const blocked = (c, r) => {
+      if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return true;
+      return grid[r][c] || def.map[r][c] === 'O';
+    };
+    let tc = Math.floor(toX / TILE);
+    let tr = Math.floor(toY / TILE);
+    if (blocked(tc, tr)) {
+      // Spiral out from the destination until an open tile is found.
+      let found = false;
+      for (let ring = 1; ring <= 4 && !found; ring++) {
+        for (let dc = -ring; dc <= ring && !found; dc++) {
+          for (let dr = -ring; dr <= ring && !found; dr++) {
+            if (Math.max(Math.abs(dc), Math.abs(dr)) !== ring) continue;
+            if (!blocked(tc + dc, tr + dr)) {
+              tc += dc;
+              tr += dr;
+              found = true;
+            }
+          }
+        }
+      }
+      if (!found) return [];
+    }
+    const sc = Math.floor(fromX / TILE);
+    const sr = Math.floor(fromY / TILE);
+    const key = (c, r) => `${c},${r}`;
+    const prev = new Map();
+    const queue = [[sc, sr]];
+    prev.set(key(sc, sr), null);
+    while (queue.length) {
+      const [c, r] = queue.shift();
+      if (c === tc && r === tr) break;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nc = c + dc;
+        const nr = r + dr;
+        if (blocked(nc, nr) || prev.has(key(nc, nr))) continue;
+        prev.set(key(nc, nr), [c, r]);
+        queue.push([nc, nr]);
+      }
+    }
+    if (!prev.has(key(tc, tr))) return [];
+    const tiles = [];
+    let cur = [tc, tr];
+    while (cur) {
+      tiles.unshift(cur);
+      cur = prev.get(key(cur[0], cur[1]));
+    }
+    if (tiles.length && tiles[0][0] === sc && tiles[0][1] === sr) tiles.shift();
+    return tiles.map(([c, r]) => ({ x: c * TILE + TILE / 2, y: r * TILE + TILE / 2 }));
+  }
+
   return {
     def,
     grid,
@@ -129,6 +185,7 @@ export function loadLevel(def) {
     isWallTile,
     circleClear,
     moveCircle,
+    findPath,
     hasLineOfSight,
     hideAt,
   };

@@ -101,5 +101,19 @@ export function exposeDebug(game) {
     get levelName() {
       return LEVELS[game.levelIndex].name;
     },
+    // Extra internals for the headless playtest's diagnostics.
+    get debug() {
+      return {
+        time: game.time,
+        frozen: !!game.frozen,
+        farmer: {
+          waypointIndex: game.farmer.waypointIndex,
+          speed: game.farmer.speed,
+          stateTime: game.farmer.stateTime,
+          lastSeen: game.farmer.lastSeen,
+          searchSpots: game.farmer.searchSpots,
+        },
+      };
+    },
   };
 }

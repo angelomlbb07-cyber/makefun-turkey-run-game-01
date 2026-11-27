@@ -241,6 +241,7 @@ function frame(now) {
   const elapsed = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += elapsed;
+  input.beginFrame();
   while (acc >= STEP) {
     update(STEP);
     acc -= STEP;

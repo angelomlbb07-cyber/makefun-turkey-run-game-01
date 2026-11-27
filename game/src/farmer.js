@@ -21,6 +21,8 @@ export function createFarmer(level, def) {
     speed: def.farmerSpeed,
     visionRange: def.visionRange,
     searchSpots: [],
+    path: [], // BFS waypoints to the current destination, tile centers
+    pathDest: null, // {x, y} the path was computed for
   };
 
   function angleTo(tx, ty) {
@@ -52,6 +54,36 @@ export function createFarmer(level, def) {
     farmer.x = moved.x;
     farmer.y = moved.y;
     return dist <= step + 2;
+  }
+
+  // Wall-aware steering: follow a BFS path to (tx, ty) instead of walking
+  // straight at it. Straight-line steering gets the farmer permanently stuck
+  // on any patrol leg that crosses a wall (level 1's (6,12)->(6,2) leg runs
+  // through the fence block at cols 6-9, rows 6-7, and he would press against
+  // it forever). Returns true when close enough to count as arrived. The
+  // farmer faces the path node he is walking to, or (faceX, faceY) when the
+  // caller wants him to watch something else (the turkey, in a chase).
+  function goTo(tx, ty, speed, dt, faceX, faceY, turnRate = 5) {
+    const lastNode = farmer.path[farmer.path.length - 1];
+    const stale =
+      !farmer.pathDest ||
+      Math.hypot(tx - farmer.pathDest.x, ty - farmer.pathDest.y) > 24 ||
+      !lastNode ||
+      Math.hypot(tx - lastNode.x, ty - lastNode.y) > 30;
+    if (stale || farmer.path.length === 0) {
+      farmer.path = level.findPath(farmer.x, farmer.y, tx, ty);
+      farmer.pathDest = { x: tx, y: ty };
+    }
+    const node = farmer.path[0];
+    if (!node) return Math.hypot(tx - farmer.x, ty - farmer.y) < 10;
+    turnTowards(angleTo(faceX ?? node.x, faceY ?? node.y), dt, turnRate);
+    if (
+      moveTowards(node.x, node.y, speed, dt) ||
+      Math.hypot(node.x - farmer.x, node.y - farmer.y) < 10
+    ) {
+      farmer.path.shift();
+    }
+    return farmer.path.length === 0 && Math.hypot(tx - farmer.x, ty - farmer.y) < 12;
   }
 
   // Can the farmer see the turkey right now? Hidden turkeys are invisible,
@@ -103,9 +135,7 @@ export function createFarmer(level, def) {
 
     if (farmer.state === 'patrol') {
       const wp = waypoints[farmer.waypointIndex];
-      const target = angleTo(wp.x, wp.y);
-      turnTowards(target, dt, 2.6);
-      if (moveTowards(wp.x, wp.y, farmer.speed, dt)) {
+      if (goTo(wp.x, wp.y, farmer.speed, dt, undefined, undefined, 2.6)) {
         farmer.waypointIndex = (farmer.waypointIndex + 1) % waypoints.length;
       }
     } else if (farmer.state === 'suspicious') {
@@ -118,8 +148,8 @@ export function createFarmer(level, def) {
       }
     } else if (farmer.state === 'chase') {
       if (farmer.lastSeen) {
-        turnTowards(angleTo(farmer.lastSeen.x, farmer.lastSeen.y), dt, 7);
-        moveTowards(farmer.lastSeen.x, farmer.lastSeen.y, TUNING.farmerChase, dt);
+        // Face the turkey while the path takes him around walls to it.
+        goTo(farmer.lastSeen.x, farmer.lastSeen.y, TUNING.farmerChase, dt, farmer.lastSeen.x, farmer.lastSeen.y, 7);
       }
       if (!seen && farmer.unseenTime > TUNING.chaseLoseTime) {
         farmer.state = 'search';
@@ -135,8 +165,7 @@ export function createFarmer(level, def) {
     } else if (farmer.state === 'search') {
       const spot = farmer.searchSpots[0];
       if (spot) {
-        turnTowards(angleTo(spot.x, spot.y), dt, 5);
-        if (moveTowards(spot.x, spot.y, TUNING.farmerSearch, dt)) {
+        if (goTo(spot.x, spot.y, TUNING.farmerSearch, dt)) {
           farmer.searchSpots.shift();
           farmer.stateTime = 0;
         }
@@ -157,8 +186,7 @@ export function createFarmer(level, def) {
         }
       });
       const wp = waypoints[best];
-      turnTowards(angleTo(wp.x, wp.y), dt, 3.5);
-      if (moveTowards(wp.x, wp.y, farmer.speed, dt)) {
+      if (goTo(wp.x, wp.y, farmer.speed, dt, undefined, undefined, 3.5)) {
         farmer.waypointIndex = (best + 1) % waypoints.length;
         farmer.state = 'patrol';
         farmer.stateTime = 0;
